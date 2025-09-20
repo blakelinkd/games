@@ -1,0 +1,22 @@
+# Build artifacts
+build/
+*.o
+*.bin
+*.elf
+*.img
+
+# Editor files
+.vscode/
+*.swp
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+
+# Test outputs
+test_results.txt

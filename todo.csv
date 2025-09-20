@@ -1,0 +1,51 @@
+Phase,Task,Priority,Status,Estimated_Hours,Dependencies,Assignee,Notes
+Foundation,Create project directory structure,High,Pending,2,,Dev,Boot/engine/game/assets/tests directories
+Foundation,Set up Makefile build system,High,Pending,4,,Dev,NASM assembly + QEMU testing + C unit tests
+Foundation,Create bootloader stub,Critical,Pending,8,,Dev,UEFI/BIOS compatibility + mode transitions
+Foundation,Implement basic VGA driver,High,Pending,6,bootloader,Dev,Mode 13h and VESA support
+Foundation,Create memory manager,Critical,Pending,12,bootloader,Dev,Heap allocation and garbage collection
+Foundation,Build keyboard input system,High,Pending,4,bootloader,Dev,PS/2 keyboard driver with scan codes
+Foundation,Implement PC Speaker audio,Medium,Pending,6,bootloader,Dev,Basic beep and tone generation
+Graphics,Design sprite and tile format,High,Pending,3,VGA driver,Dev,16x16 tiles with transparency
+Graphics,Create sprite rendering system,High,Pending,8,sprite format,Dev,Blitting with clipping and transparency
+Graphics,Implement double buffering,High,Pending,4,sprite rendering,Dev,Smooth screen updates
+Graphics,Build font rendering system,Medium,Pending,6,sprite rendering,Dev,Bitmap fonts for UI text
+Graphics,Create viewport/camera system,High,Pending,8,sprite rendering,Dev,Scrolling world view following player
+Graphics,Implement UI overlay system,Medium,Pending,6,font rendering,Dev,Health bars inventory menus
+Audio,Expand audio to Sound Blaster,Low,Pending,12,PC Speaker,Dev,Enhanced audio for music and SFX
+Audio,Create MOD music player,Low,Pending,16,Sound Blaster,Dev,Tracker module playback system
+Audio,Implement sound effect mixer,Medium,Pending,8,Sound Blaster,Dev,Multiple simultaneous sounds
+Game_Engine,Design entity component system,High,Pending,10,memory manager,Dev,NPCs enemies items player
+Game_Engine,Create level data format,High,Pending,6,,Dev,Compressed binary format for levels
+Game_Engine,Build level loader system,High,Pending,12,level format + memory,Dev,Dynamic level streaming from storage
+Game_Engine,Implement collision detection,High,Pending,8,entity system,Dev,Tile-based collision with entities
+Game_Engine,Create game state manager,High,Pending,10,level loader,Dev,Save/load + state transitions
+Game_Engine,Build inventory system,Medium,Pending,8,entity system,Dev,Item management with stats
+RPG_Systems,Design character stats system,High,Pending,6,entity system,Dev,Str/Agi/Int/Health/Mana with progression
+RPG_Systems,Implement experience/leveling,Medium,Pending,8,character stats,Dev,XP gain and skill point allocation
+RPG_Systems,Create turn-based combat,High,Pending,16,character stats,Dev,Tactical combat with actions/animations
+RPG_Systems,Build dialogue system,High,Pending,12,font rendering,Dev,Branching conversations with choices
+RPG_Systems,Implement quest system,Medium,Pending,14,dialogue + game state,Dev,Quest tracking with state machine
+RPG_Systems,Create NPC AI system,Medium,Pending,10,entity system,Dev,Basic AI for merchants/quest givers
+World_Content,Design overworld map,Medium,Pending,8,level system,Dev,Connected regions with travel
+World_Content,Create starting town,High,Pending,12,level system + NPCs,Dev,Tutorial area with basic NPCs
+World_Content,Build first dungeon,High,Pending,16,level system + combat,Dev,Multi-level dungeon with enemies
+World_Content,Add merchant/shop system,Medium,Pending,8,NPC system + inventory,Dev,Buy/sell equipment interface
+World_Content,Create environmental hazards,Low,Pending,6,collision system,Dev,Traps radiation zones locked doors
+World_Content,Design main questline,Medium,Pending,12,quest system,Dev,Story progression with multiple paths
+Testing,Set up C unit test framework,Critical,Pending,6,build system,Dev,Testing harness for assembly functions
+Testing,Write memory manager tests,High,Pending,4,memory manager + test framework,Dev,Allocation/deallocation validation
+Testing,Create graphics system tests,High,Pending,6,graphics + test framework,Dev,Rendering accuracy verification
+Testing,Build input system tests,Medium,Pending,4,input + test framework,Dev,Keyboard input validation
+Testing,Write game logic tests,High,Pending,8,game engine + test framework,Dev,Entity behavior and collision tests
+Testing,Create integration tests,Medium,Pending,10,all systems,Dev,Full game system interaction tests
+Polish,Optimize graphics performance,Low,Pending,12,graphics complete,Dev,FPS optimization and profiling
+Polish,Add visual effects,Low,Pending,8,graphics complete,Dev,Screen transitions and combat effects
+Polish,Enhance audio experience,Low,Pending,10,audio complete,Dev,Atmospheric sounds and music
+Polish,Create level editor tool,Low,Pending,20,level format complete,Dev,External tool for level creation
+Polish,Write documentation,Low,Pending,8,core complete,Dev,User manual and technical docs
+Deployment,Create bootable USB image,Critical,Pending,6,all core systems,Dev,Bootable ISO with game
+Deployment,Test on real hardware,Critical,Pending,8,bootable image,Dev,Physical machine compatibility testing
+Deployment,Performance optimization,High,Pending,16,hardware testing,Dev,Speed/memory optimization for constraints
+Deployment,Create QEMU test scripts,Medium,Pending,4,bootable image,Dev,Automated testing in emulator
+Deployment,Package final release,Low,Pending,4,optimization complete,Dev,Final bootable game distribution
