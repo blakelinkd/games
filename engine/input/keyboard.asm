@@ -1,3 +1,37 @@
+kbd_wait_ack_read:
+    ; Wait for output buffer full (data available)
+    push rcx
+    mov rcx, 0xFFFF
+.w_obf:
+    in al, KBD_STATUS_PORT
+    test al, KBD_STAT_OBF
+    jnz .done
+    loop .w_obf
+.done:
+    pop rcx
+    ret
+; Wait for a byte from keyboard and verify ACK (0xFA)
+kbd_wait_ack:
+    push rcx
+    push rax
+    mov rcx, 0xFFFF
+.wait_obf:
+    in al, KBD_STATUS_PORT
+    test al, KBD_STAT_OBF
+    jnz .read_data
+    loop .wait_obf
+    jmp .done      ; timeout, continue anyway
+.read_data:
+    in al, KBD_DATA_PORT
+    cmp al, 0xFA
+    je .done
+    ; If it's not ACK, ignore and continue (could be stray scancode)
+    mov rcx, 0x7FFF
+    jmp .wait_obf
+.done:
+    pop rax
+    pop rcx
+    ret
 ; WasteLegacy PS/2 Keyboard Driver
 ; "Real-time input is the soul of interactive software" - John Carmack
 ;
@@ -82,12 +116,56 @@ keyboard_init:
     mov byte [key_states + 0x1E], 0  ; A key
     mov byte [key_states + 0x1F], 0  ; S key
 
-    ; Mock initialization for user-space testing
-    ; In real bootloader, this would access hardware ports
-    ; For now, just simulate successful initialization
+    ; Real hardware initialization for bootloader environment
+    ; Disable keyboard interface (0xAD) to safely flush
+    call wait_kbd_ready
+    mov al, 0xAD
+    out KBD_COMMAND_PORT, al
 
-    ; Set up interrupt handler (IRQ1)
-    ; TODO: Install interrupt handler when we have interrupt management
+    ; Flush any pending data from controller output buffer
+    call wait_kbd_ready
+.flush_loop:
+    in al, KBD_STATUS_PORT
+    test al, KBD_STAT_OBF
+    jz .flush_done
+    in al, KBD_DATA_PORT    ; Read and discard
+    jmp .flush_loop
+.flush_done:
+
+    ; Enable keyboard interface on the controller (0xAE to 0x64)
+    call wait_kbd_ready
+    mov al, 0xAE
+    out KBD_COMMAND_PORT, al
+
+    ; Enable 8042 translation (convert Set2 -> Set1) by setting CCB bit 6
+    ; Read Controller Command Byte
+    call wait_kbd_ready
+    mov al, 0x20                 ; Read CCB
+    out KBD_COMMAND_PORT, al
+    call kbd_wait_ack_read       ; Wait for byte available
+    in al, KBD_DATA_PORT         ; AL = CCB
+    or al, 1 << 6                ; Set translation bit
+    ; Write Controller Command Byte
+    call wait_kbd_ready
+    mov bl, al                   ; save new CCB in BL
+    mov al, 0x60                 ; Write CCB
+    out KBD_COMMAND_PORT, al
+    call wait_kbd_ready
+    mov al, bl
+    out KBD_DATA_PORT, al
+
+    ; Enable device scanning (send 0xF4 to the data port)
+    call wait_kbd_ready
+    mov al, KBD_CMD_ENABLE    ; 0xF4 = Enable Scanning (device command)
+    out KBD_DATA_PORT, al
+
+    ; Wait for ACK (0xFA)
+    call kbd_wait_ack
+
+    ; Keep default scan code set; avoid additional commands that may block on some controllers
+
+    ; Set up basic interrupt handling (polling mode for now)
+    ; In a full OS, we'd install an interrupt handler for IRQ1
 
     ; Mark as initialized
     mov byte [kbd_initialized], 1
@@ -104,33 +182,45 @@ keyboard_init:
     pop rbp
     ret
 
-; Wait for keyboard controller to be ready (mock for testing)
+; Wait for keyboard controller to be ready
 wait_kbd_ready:
     push rax
     push rcx
 
-    ; Mock wait - in real hardware this would check ports
-    mov rcx, 100
+    mov rcx, 0xFFFF         ; Timeout counter
 .wait_loop:
-    loop .wait_loop
-
+    in al, KBD_STATUS_PORT  ; Read status
+    test al, KBD_STAT_IBF   ; Input buffer full?
+    jz .ready               ; No, controller is ready
+    loop .wait_loop         ; Yes, keep waiting
+    ; Timeout - continue anyway
+.ready:
     pop rcx
     pop rax
     ret
 
-; Get next scancode from buffer
-; Returns: RAX = scancode (0 if buffer empty)
+; Get next scancode from buffer or hardware
+; Returns: RAX = scancode (0 if no data available)
 keyboard_get_scancode:
     push rbp
     mov rbp, rsp
     push rbx
     push rcx
 
-    ; Check if buffer has data
+    ; First check if buffer has data
     mov ax, [kbd_buffer_count]
     test ax, ax
-    jz .no_data
+    jnz .get_from_buffer
 
+    ; Buffer empty, try to read from hardware
+    call poll_keyboard
+    test rax, rax
+    jz .no_data             ; No data available
+
+    ; Got scancode from hardware, return it
+    jmp .exit
+
+.get_from_buffer:
     ; Get scancode from tail position
     mov bx, [kbd_buffer_tail]
     mov al, [kbd_buffer + rbx]
@@ -155,6 +245,47 @@ keyboard_get_scancode:
     pop rcx
     pop rbx
     pop rbp
+    ret
+
+; Poll keyboard hardware for available scancode
+; Returns: RAX = scancode (0 if no data)
+poll_keyboard:
+    push rbx
+
+    ; Check if data is available
+    in al, KBD_STATUS_PORT
+    test al, KBD_STAT_OBF   ; Output buffer full?
+    jz .no_data             ; No data available
+
+    ; Read the scancode
+    in al, KBD_DATA_PORT
+    movzx rax, al
+
+    ; Process the scancode (update key states)
+    mov rbx, rax
+    test rbx, 0x80          ; Key release?
+    jnz .key_release
+
+    ; Key press - set state
+    and rbx, 0x7F           ; Clear release bit
+    cmp rbx, 127            ; Valid range?
+    ja .no_data
+    mov byte [key_states + rbx], 1
+    jmp .exit
+
+.key_release:
+    ; Key release - clear state
+    and rbx, 0x7F           ; Clear release bit
+    cmp rbx, 127            ; Valid range?
+    ja .no_data
+    mov byte [key_states + rbx], 0
+    jmp .exit
+
+.no_data:
+    xor rax, rax
+
+.exit:
+    pop rbx
     ret
 
 ; Convert scancode to ASCII character
@@ -308,10 +439,14 @@ keyboard_scancode_to_ascii:
 keyboard_is_key_pressed:
     push rbp
     mov rbp, rsp
+    push rbx
 
     ; Bounds check
     cmp rdi, 128
     jae .not_pressed
+
+    ; Poll hardware first to update key states
+    call poll_keyboard
 
     ; Get key state
     mov al, [key_states + rdi]
@@ -322,6 +457,7 @@ keyboard_is_key_pressed:
     xor rax, rax
 
 .exit:
+    pop rbx
     pop rbp
     ret
 

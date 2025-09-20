@@ -30,7 +30,10 @@ section .data
 
     ; Input state
     last_key_pressed        db 0
-    movement_speed          db 2        ; Pixels per movement
+    movement_speed          db 1        ; Pixels per movement (slower, more controllable)
+
+    ; Sprite state
+    player_sprite           dq 0        ; Pointer to player sprite
 
 section .text
     global game_init
@@ -46,11 +49,20 @@ section .text
     extern keyboard_get_scancode
     extern keyboard_scancode_to_ascii
     extern keyboard_is_key_pressed
+    extern sprite_init
+    extern sprite_create
+    extern sprite_set_pixel
+    extern sprite_blit
+    extern serial_init
+    extern serial_write_str
+    extern serial_write_hex8
+    extern serial_crlf
     extern vga_init
     extern vga_set_mode
     extern vga_plot_pixel
     extern vga_clear_screen
     extern vga_flip_buffer
+    extern memory_init
 
 ; Initialize game systems
 ; Returns: RAX = 1 if successful, 0 if failed
@@ -60,25 +72,55 @@ game_init:
     push rbx
     push rcx
 
+    ; Initialize serial first so logs are visible
+    call serial_init
+    mov rdi, log_boot
+    call serial_write_str
+    call serial_crlf
+
     ; Check if already initialized
     cmp byte [game_initialized], 1
     je .already_initialized
 
     ; Initialize VGA graphics system
+    mov rdi, log_init_vga
+    call serial_write_str
+    call serial_crlf
     call vga_init
     test rax, rax
-    jz .init_failed
+    jnz .vga_ok
+    mov rdi, log_fail_vga
+    call serial_write_str
+    call serial_crlf
+    jmp .init_failed
+.vga_ok:
 
     ; Set graphics mode (320x200x256)
     mov rdi, 0x13
     call vga_set_mode
     test rax, rax
-    jz .init_failed
+    jnz .mode_ok
+    mov rdi, log_fail_mode
+    call serial_write_str
+    call serial_crlf
+    jmp .init_failed
+.mode_ok:
 
     ; Initialize keyboard system
+    mov rdi, log_init_kbd
+    call serial_write_str
+    call serial_crlf
     call keyboard_init
     test rax, rax
-    jz .init_failed
+    jnz .kbd_ok
+    mov rdi, log_fail_kbd
+    call serial_write_str
+    call serial_crlf
+    jmp .init_failed
+.kbd_ok:
+
+    ; Initialize memory system (moved after VGA/keyboard to avoid conflicts)
+    call memory_init
 
     ; Clear screen to black
     mov rdi, 0              ; Black color
@@ -92,9 +134,57 @@ game_init:
     ; Reset frame counter
     mov qword [frame_counter], 0
 
+    ; Serial already initialized above
+
+    ; Initialize sprite system and create player sprite (32x32)
+    mov rdi, log_init_sprite
+    call serial_write_str
+    call serial_crlf
+    call sprite_init
+    mov rdi, 32             ; width
+    mov rsi, 32             ; height
+    mov rdx, 1              ; frames
+    mov rcx, 0              ; transparent color (0=none for solid)
+    call sprite_create
+    test rax, rax
+    jnz .sprite_ok
+    mov rdi, log_fail_sprite
+    call serial_write_str
+    call serial_crlf
+    jmp .init_failed
+.sprite_ok:
+    mov [player_sprite], rax
+
+    ; Fill the sprite with a solid bright white for visibility
+    push rax                ; save sprite ptr
+    mov rdi, rax            ; sprite ptr
+    xor r11, r11            ; y=0
+.spr_y_loop:
+    cmp r11, 32
+    jae .spr_done
+    xor r10, r10            ; x=0
+.spr_x_loop:
+    cmp r10, 32
+    jae .spr_next_row
+    mov rcx, 15             ; solid white
+.set_px:
+    mov rsi, r10
+    mov rdx, r11
+    call sprite_set_pixel
+    inc r10
+    jmp .spr_x_loop
+.spr_next_row:
+    inc r11
+    jmp .spr_y_loop
+.spr_done:
+    pop rax                 ; restore
+
     ; Mark as initialized and running
     mov byte [game_initialized], 1
     mov byte [game_state], GAME_STATE_RUNNING
+    mov rdi, log_init_done
+    call serial_write_str
+    call serial_crlf
 
 .already_initialized:
     mov rax, 1              ; Success
@@ -102,12 +192,34 @@ game_init:
 
 .init_failed:
     mov rax, 0              ; Failure
+    mov rdi, log_init_fail
+    call serial_write_str
+    call serial_crlf
 
 .exit:
     pop rcx
     pop rbx
     pop rbp
     ret
+
+section .rodata
+    log_boot db '[BOOT] Game init', 0
+    log_sc   db '[SC] 0x', 0
+    log_w    db '[W] move up', 0
+    log_a    db '[A] move left', 0
+    log_s    db '[S] move down', 0
+    log_d    db '[D] move right', 0
+    log_esc  db '[ESC] shutdown', 0
+    log_init_vga   db '[INIT] vga_init', 0
+    log_fail_vga   db '[FAIL] vga_init', 0
+    log_fail_mode  db '[FAIL] vga_set_mode 0x13', 0
+    log_init_kbd   db '[INIT] keyboard_init', 0
+    log_fail_kbd   db '[FAIL] keyboard_init', 0
+    log_init_sprite db '[INIT] sprite_init', 0
+    log_fail_sprite db '[FAIL] sprite_create', 0
+    log_init_done  db '[OK] init complete, running', 0
+    log_init_fail  db '[FAIL] game_init failed', 0
+    log_not_running db '[STATE] not running, exiting loop', 0
 
 ; Main game update logic
 game_update:
@@ -129,11 +241,11 @@ game_update:
     ; TODO: Update game entities, physics, AI, etc.
     ; For now, just ensure player stays on screen
 
-    ; Clamp player X position
+    ; Clamp player X position (keep 32x32 sprite fully on screen)
     mov ax, [player_x]
     cmp ax, 0
     jl .clamp_x_min
-    cmp ax, 319             ; Screen width - 1
+    cmp ax, 288             ; 320 - 32 = 288
     jg .clamp_x_max
     jmp .x_ok
 
@@ -142,14 +254,14 @@ game_update:
     jmp .x_ok
 
 .clamp_x_max:
-    mov word [player_x], 319
+    mov word [player_x], 288
 
 .x_ok:
-    ; Clamp player Y position
+    ; Clamp player Y position (keep 32x32 sprite fully on screen)
     mov ax, [player_y]
     cmp ax, 0
     jl .clamp_y_min
-    cmp ax, 199             ; Screen height - 1
+    cmp ax, 168             ; 200 - 32 = 168
     jg .clamp_y_max
     jmp .y_ok
 
@@ -158,7 +270,7 @@ game_update:
     jmp .y_ok
 
 .clamp_y_max:
-    mov word [player_y], 199
+    mov word [player_y], 168
 
 .y_ok:
 .not_running:
@@ -184,11 +296,11 @@ game_render:
     mov rdi, 1              ; Dark blue color
     call vga_clear_screen
 
-    ; Draw player as a simple pixel
-    movzx rdi, word [player_x]      ; X coordinate
-    movzx rsi, word [player_y]      ; Y coordinate
-    movzx rdx, byte [player_color]  ; Color
-    call vga_plot_pixel
+    ; Draw player sprite at (player_x, player_y)
+    mov rdi, [player_sprite]
+    movzx rsi, word [player_x]
+    movzx rdx, word [player_y]
+    call sprite_blit
 
     ; Draw a simple border around the player for visibility
     ; Top pixel
@@ -267,6 +379,12 @@ game_shutdown:
     ; Reset initialization flag
     mov byte [game_initialized], 0
 
+    ; Development: signal QEMU to exit if isa-debug-exit is present
+    ; Matches Makefile: -device isa-debug-exit,iobase=0x501,iosize=0x01
+    mov dx, 0x501
+    mov al, 0x2A
+    out dx, al
+
     pop rbp
     ret
 
@@ -277,6 +395,78 @@ game_handle_input:
     push rax
     push rbx
 
+    ; Drain a few scancodes and handle immediate make codes (responsive input)
+    mov ecx, 16                 ; process up to 16 scancodes per frame
+.sc_loop:
+    call keyboard_get_scancode
+    test rax, rax
+    jz .after_sc_loop
+    ; Ignore break codes (bit7 set)
+    test al, 0x80
+    jnz .next_sc
+    ; Handle make codes for WASD and ESC
+    ; Log scancode
+    mov rdi, log_sc
+    call serial_write_str
+    call serial_write_hex8      ; AL still holds scancode
+    call serial_crlf
+    cmp al, 0x11                ; W
+    jne .sc_check_s
+    mov rdi, log_w
+    call serial_write_str
+    call serial_crlf
+    mov ax, [player_y]
+    movzx bx, byte [movement_speed]
+    sub ax, bx
+    mov [player_y], ax
+    jmp .next_sc
+.sc_check_s:
+    cmp al, 0x1F                ; S
+    jne .sc_check_a
+    mov rdi, log_s
+    call serial_write_str
+    call serial_crlf
+    mov ax, [player_y]
+    movzx bx, byte [movement_speed]
+    add ax, bx
+    mov [player_y], ax
+    jmp .next_sc
+.sc_check_a:
+    cmp al, 0x1E                ; A
+    jne .sc_check_d
+    mov rdi, log_a
+    call serial_write_str
+    call serial_crlf
+    mov ax, [player_x]
+    movzx bx, byte [movement_speed]
+    sub ax, bx
+    mov [player_x], ax
+    jmp .next_sc
+.sc_check_d:
+    cmp al, 0x20                ; D
+    jne .sc_check_esc
+    mov rdi, log_d
+    call serial_write_str
+    call serial_crlf
+    mov ax, [player_x]
+    movzx bx, byte [movement_speed]
+    add ax, bx
+    mov [player_x], ax
+    jmp .next_sc
+.sc_check_esc:
+    cmp al, 0x01                ; ESC
+    jne .next_sc
+    mov rdi, log_esc
+    call serial_write_str
+    call serial_crlf
+    call game_shutdown
+    jmp .input_done
+.next_sc:
+    dec ecx
+    jnz .sc_loop
+.after_sc_loop:
+
+    ; Also support held-state checks for smooth movement
     ; Check for movement keys (WASD)
 
     ; Check W key (move up)
@@ -361,7 +551,12 @@ game_main_loop:
     ; Check if still running
     call game_is_running
     test rax, rax
-    jz .game_loop_end
+    jnz .running
+    mov rdi, log_not_running
+    call serial_write_str
+    call serial_crlf
+    jmp .game_loop_end
+.running:
 
     ; Update game logic
     call game_update

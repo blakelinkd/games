@@ -45,6 +45,11 @@ section .data
     ; Double buffer
     back_buffer     dq 0            ; Pointer to back buffer
     buffer_size     dd VGA_SIZE     ; Size of current buffer
+    simulation_mode db 0            ; 1 if in simulation mode (user-space)
+
+section .bss
+    ; Static back buffer for simulation mode
+    back_buffer_data resb VGA_SIZE
 
 section .text
     global vga_init
@@ -66,10 +71,8 @@ vga_init:
     push rdx
 
     ; Allocate back buffer for double buffering
-    mov rdi, VGA_SIZE           ; Buffer size
-    ; TODO: Call memory_alloc when available
-    ; For now, use a fixed address
-    mov rax, 0x200000           ; 2MB mark for back buffer
+    ; Use malloc-like allocation or static buffer
+    mov rax, back_buffer_data   ; Use static buffer for now
     mov [back_buffer], rax
 
     ; Clear back buffer
@@ -110,8 +113,10 @@ vga_set_mode:
 
 .set_mode_13h:
     ; Set VGA Mode 13h (320x200x256)
-    mov rax, 0x0013             ; BIOS video interrupt mode
-    int 0x10                    ; Call BIOS
+    ; In bootloader/kernel mode, use real hardware
+    mov byte [simulation_mode], 0   ; Real hardware mode
+
+    ; Mode is already set by bootloader, just acknowledge it
 
     ; Update current state
     mov byte [current_mode], 0x13
@@ -173,11 +178,13 @@ vga_clear_screen:
     push rcx
     push rdi
 
+    ; Save color parameter before overwriting RDI
+    mov al, dil                 ; Save color in AL
+
     ; Clear back buffer
-    mov rax, [back_buffer]
-    mov rcx, VGA_SIZE
-    mov al, dil                 ; Color to fill with
-    rep stosb
+    mov rdi, [back_buffer]      ; Destination address in RDI for stosb
+    mov rcx, VGA_SIZE           ; Count in RCX
+    rep stosb                   ; Fill buffer with color in AL
 
     pop rdi
     pop rcx
@@ -196,6 +203,11 @@ vga_flip_buffer:
     push rsi
     push rdi
 
+    ; Check if in simulation mode
+    cmp byte [simulation_mode], 1
+    je .simulation_flip
+
+    ; Real hardware mode
     ; Wait for vertical retrace for smooth animation
     call wait_vretrace
 
@@ -204,7 +216,13 @@ vga_flip_buffer:
     mov rdi, VGA_MEMORY         ; Destination: VGA memory
     mov rcx, VGA_SIZE          ; Size to copy
     rep movsb                   ; Fast memory copy
+    jmp .flip_done
 
+.simulation_flip:
+    ; In simulation mode, show a small ASCII representation
+    call show_frame_ascii
+
+.flip_done:
     pop rdi
     pop rsi
     pop rcx
@@ -219,6 +237,11 @@ wait_vretrace:
     push rax
     push rdx
 
+    ; Check if in simulation mode
+    cmp byte [simulation_mode], 1
+    je .simulation_vretrace
+
+    ; Real hardware mode
     mov dx, VGA_INSTAT1
 .wait_retrace_end:
     in al, dx
@@ -229,7 +252,13 @@ wait_vretrace:
     in al, dx
     test al, 8                  ; Test vertical retrace bit
     jz .wait_retrace_start      ; Wait for retrace to start
+    jmp .vretrace_done
 
+.simulation_vretrace:
+    ; In simulation mode, do nothing (avoid hardware access)
+    nop
+
+.vretrace_done:
     pop rdx
     pop rax
     ret
@@ -243,7 +272,11 @@ vga_set_palette:
     push rax
     push rdx
 
-    ; Set DAC write index
+    ; Check if in simulation mode
+    cmp byte [simulation_mode], 1
+    je .simulation_palette
+
+    ; Real hardware mode - Set DAC write index
     mov dx, VGA_DAC_WRITE
     mov al, dil                 ; Palette index
     out dx, al
@@ -268,7 +301,13 @@ vga_set_palette:
     shr rax, 2                  ; Extract blue (bits 7-2)
     and al, 0x3F                ; Mask to 6 bits
     out dx, al
+    jmp .palette_done
 
+.simulation_palette:
+    ; In simulation mode, do nothing (avoid hardware access)
+    nop
+
+.palette_done:
     pop rdx
     pop rax
     pop rbp
@@ -303,3 +342,32 @@ vga_get_mode_info:
     pop rax
     pop rbp
     ret
+
+; Show ASCII representation of current frame (simulation mode only)
+; No parameters
+; Returns: nothing
+show_frame_ascii:
+    push rbp
+    mov rbp, rsp
+    push rax
+    push rbx
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+
+    ; For now, just indicate that a frame was rendered
+    ; In a full implementation, we would sample the back buffer and show ASCII art
+    ; This requires careful syscall handling which is complex in assembly
+
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+    pop rbp
+    ret
+
+section .data
+    frame_indicator db "Frame rendered", 10, 0

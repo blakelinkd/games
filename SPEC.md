@@ -33,11 +33,14 @@ Create a complete bootable RPG that demonstrates the raw power of assembly langu
 - **Color Palette**: 256-color optimized palette for dungeon environments
 
 ### Rendering System
-- **Tile-based**: 16x16 pixel tiles for efficient memory usage
-- **Viewport**: Scrolling camera following player
-- **Layers**: Background, entities, UI overlay
-- **Double buffering**: Smooth animation and screen updates
-- **Sprite system**: Character and item sprites with transparency
+- **Tile-based**: 32x32 pixel tiles for detailed character and terrain graphics
+- **Screen Coverage**: 10x6 tiles visible (320x200 screen)
+- **Viewport**: Scrolling camera following player with smooth tile transitions
+- **Layers**: Background tiles, entity sprites, UI overlay, effects
+- **Double buffering**: Smooth animation and screen updates via VGA back buffer
+- **Sprite system**: 32x32 character, NPC, item, and terrain sprites with transparency
+- **Memory allocation**: ~1KB per tile, ~60KB for visible screen tiles
+- **Animation support**: Multi-frame sprites for character movement and effects
 
 ## Audio System
 
@@ -172,11 +175,13 @@ Create a complete bootable RPG that demonstrates the raw power of assembly langu
 - **Branch Prediction**: Optimized control flow patterns
 
 ### Engine Features
-- **Dynamic Loading**: Stream levels from storage
-- **Compression**: Runtime decompression of assets
+- **Dynamic Loading**: Stream levels and sprite data from storage
+- **Compression**: Runtime decompression of tile and sprite assets
+- **Sprite Cache**: Intelligent caching of frequently used 32x32 tiles
 - **Scripting**: Lightweight scripting for NPCs/quests
 - **Save System**: Compact save game format
 - **Modular Audio**: Pluggable audio driver system
+- **Tile Animation**: Frame-based animation system for water, fire, NPCs
 
 ## Risk Mitigation
 

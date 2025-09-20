@@ -6,12 +6,16 @@ Foundation,Implement basic VGA driver,High,Pending,6,bootloader,Dev,Mode 13h and
 Foundation,Create memory manager,Critical,Pending,12,bootloader,Dev,Heap allocation and garbage collection
 Foundation,Build keyboard input system,High,Pending,4,bootloader,Dev,PS/2 keyboard driver with scan codes
 Foundation,Implement PC Speaker audio,Medium,Pending,6,bootloader,Dev,Basic beep and tone generation
-Graphics,Design sprite and tile format,High,Pending,3,VGA driver,Dev,16x16 tiles with transparency
-Graphics,Create sprite rendering system,High,Pending,8,sprite format,Dev,Blitting with clipping and transparency
-Graphics,Implement double buffering,High,Pending,4,sprite rendering,Dev,Smooth screen updates
-Graphics,Build font rendering system,Medium,Pending,6,sprite rendering,Dev,Bitmap fonts for UI text
-Graphics,Create viewport/camera system,High,Pending,8,sprite rendering,Dev,Scrolling world view following player
-Graphics,Implement UI overlay system,Medium,Pending,6,font rendering,Dev,Health bars inventory menus
+Graphics,Design 32x32 sprite and tile format,High,Pending,4,VGA driver,Dev,32x32 tiles with transparency and animation frames
+Graphics,Create sprite data structure and storage,High,Pending,6,sprite format,Dev,Memory layout for 1KB tiles with metadata
+Graphics,Implement tile blitting functions,High,Pending,10,sprite storage,Dev,Fast 32x32 blitting with transparency and clipping
+Graphics,Build sprite cache system,Medium,Pending,8,tile blitting,Dev,Cache frequently used tiles for performance
+Graphics,Create tile animation system,Medium,Pending,8,sprite cache,Dev,Multi-frame animation for NPCs and effects
+Graphics,Implement viewport/camera system,High,Pending,10,tile blitting,Dev,10x6 tile viewport with smooth scrolling
+Graphics,Build font rendering system,Medium,Pending,6,tile blitting,Dev,Bitmap fonts for UI text overlay
+Graphics,Implement UI overlay system,Medium,Pending,8,font rendering,Dev,Health bars inventory menus over game world
+Graphics,Add sprite transparency masking,High,Pending,6,tile blitting,Dev,Color-key transparency for sprites
+Graphics,Create sprite sheet loader,Medium,Pending,8,sprite storage,Dev,Load and organize sprite collections
 Audio,Expand audio to Sound Blaster,Low,Pending,12,PC Speaker,Dev,Enhanced audio for music and SFX
 Audio,Create MOD music player,Low,Pending,16,Sound Blaster,Dev,Tracker module playback system
 Audio,Implement sound effect mixer,Medium,Pending,8,Sound Blaster,Dev,Multiple simultaneous sounds

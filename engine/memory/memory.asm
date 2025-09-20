@@ -10,7 +10,7 @@
 
 section .data
     ; Memory heap constants
-    HEAP_START      equ 0x100000    ; Start at 1MB
+    HEAP_START      equ 0x300000    ; Start at 3MB (avoid kernel at 1MB)
     HEAP_SIZE       equ 0x200000    ; 2MB heap size
     BLOCK_HEADER    equ 8           ; 8 bytes per block header
     MIN_BLOCK_SIZE  equ 16          ; Minimum block size (power of 2)

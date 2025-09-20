@@ -32,6 +32,31 @@ start:
     ; Wait
     call delay
 
+    ; Set VGA graphics mode first for debugging
+    mov ax, 0x0013      ; VGA mode 13h (320x200x256)
+    int 0x10
+
+    ; Clear VGA screen to dark blue
+    mov ax, 0xA000
+    mov es, ax
+    xor di, di
+    mov cx, 320*200
+    mov al, 1           ; Dark blue
+    rep stosb
+
+    ; Draw a white pixel to show we're alive
+    mov bx, 0xA000
+    mov es, bx
+    mov bx, (100*320 + 160)
+    mov byte [es:bx], 0x0F  ; White pixel at center
+
+    ; Load kernel from disk
+    call load_kernel
+
+    ; Draw another pixel to show loading completed
+    mov bx, (120*320 + 160)
+    mov byte [es:bx], 0x0E  ; Yellow pixel
+
     ; Enter protected mode setup
     lgdt [gdt_desc]
     mov eax, cr0
@@ -100,6 +125,45 @@ delay:
     loop .loop
     ret
 
+; Load kernel from disk sectors 2+ to memory at 0x100000
+load_kernel:
+    push ax
+    push bx
+    push cx
+    push dx
+    push es
+
+    ; Set up for loading at 0x10000 (64KB boundary)
+    mov ax, 0x1000
+    mov es, ax
+    xor bx, bx          ; ES:BX = 0x10000
+
+    ; Load multiple sectors (adjust count as needed)
+    mov ah, 0x02        ; BIOS read sector function
+    mov al, 10          ; Read 10 sectors (5KB kernel)
+    mov ch, 0x00        ; Cylinder 0
+    mov dh, 0x00        ; Head 0
+    mov cl, 0x02        ; Start from sector 2 (after bootloader)
+    mov dl, 0x00        ; Drive 0x00 (floppy disk for QEMU)
+    int 0x13            ; BIOS disk interrupt
+    jc .load_error
+
+    ; Copy loaded kernel from 0x10000 to 0x100000 (1MB)
+    ; This is done in protected mode, so we'll do it after mode switch
+    jmp .load_done
+
+.load_error:
+    ; Simple error handling - just continue
+    nop
+
+.load_done:
+    pop es
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 text db 'Bdizzle', 0
 
 ; Simple GDT
@@ -119,13 +183,22 @@ protected_mode:
     mov ds, ax
     mov es, ax
     mov ss, ax
-    mov esp, 0x7C00
+    mov esp, 0x90000        ; Set stack higher to avoid conflicts
 
-    ; Show success (red E on screen)
-    mov dword [0xB8000], 0x4F524F45
+    ; Draw a red pixel to show we reached protected mode
+    mov dword [0xA0000 + (140*320 + 160)], 0x04040404  ; Red pixels
 
-    cli
-    hlt
+    ; Copy kernel from 0x10000 to 0x100000
+    mov esi, 0x10000        ; Source
+    mov edi, 0x100000       ; Destination
+    mov ecx, 1280           ; Copy 10 sectors (10*512/4 = 1280 dwords)
+    rep movsd
+
+    ; Draw a green pixel to show copy completed
+    mov dword [0xA0000 + (160*320 + 160)], 0x02020202  ; Green pixels
+
+    ; Jump to loaded kernel
+    jmp 0x100000
 
 times 510-($-$$) db 0
 dw 0xAA55
