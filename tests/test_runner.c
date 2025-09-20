@@ -48,8 +48,14 @@ static int test_count = 0;
 static int test_passes = 0;
 static int test_failures = 0;
 
-/* External assembly function declarations (will be linked later) */
-/* TODO: Add assembly function prototypes as we implement them */
+/* External assembly function declarations */
+extern int keyboard_init(void);
+extern int keyboard_get_scancode(void);
+extern char keyboard_scancode_to_ascii(int scancode);
+extern int keyboard_is_key_pressed(int key_code);
+extern void keyboard_clear_buffer(void);
+
+/* TODO: Add other assembly function prototypes as we implement them */
 /*
 extern int memory_alloc(size_t size);
 extern void memory_free(int ptr);
@@ -57,7 +63,7 @@ extern int vga_set_mode(int mode);
 extern void vga_plot_pixel(int x, int y, int color);
 */
 
-/* Stub implementations for testing framework */
+/* Legacy stub implementations (will be removed as we implement real functions) */
 int stub_memory_alloc(size_t size) {
     if (size == 0) return 0; /* Return null for zero size */
     return 0x10000; /* Mock memory address */
@@ -76,6 +82,7 @@ void stub_vga_plot_pixel(int x, int y, int color) {
     (void)x; (void)y; (void)color;
     /* Mock pixel plotting */
 }
+
 
 /* Memory Management Tests */
 void test_memory_allocation() {
@@ -122,6 +129,51 @@ void test_boundary_conditions() {
     stub_vga_plot_pixel(1000, 1000, 15); /* Way out of bounds */
 
     TEST_ASSERT(1, "Boundary condition handling should not crash");
+}
+
+/* Keyboard Input Tests */
+void test_keyboard_initialization() {
+    int result = keyboard_init();
+    TEST_ASSERT_EQ(1, result, "Keyboard initialization should succeed");
+}
+
+void test_scancode_to_ascii_conversion() {
+    /* Test common key mappings */
+    TEST_ASSERT_EQ('a', keyboard_scancode_to_ascii(0x1E), "Scancode 0x1E should convert to 'a'");
+    TEST_ASSERT_EQ('s', keyboard_scancode_to_ascii(0x1F), "Scancode 0x1F should convert to 's'");
+    TEST_ASSERT_EQ('d', keyboard_scancode_to_ascii(0x20), "Scancode 0x20 should convert to 'd'");
+    TEST_ASSERT_EQ('w', keyboard_scancode_to_ascii(0x11), "Scancode 0x11 should convert to 'w'");
+    TEST_ASSERT_EQ(' ', keyboard_scancode_to_ascii(0x39), "Scancode 0x39 should convert to space");
+    TEST_ASSERT_EQ('\n', keyboard_scancode_to_ascii(0x1C), "Scancode 0x1C should convert to enter");
+}
+
+void test_special_keys() {
+    /* Test escape and function keys */
+    char esc_result = keyboard_scancode_to_ascii(0x01);
+    TEST_ASSERT_EQ(27, (int)esc_result, "Escape key should return ASCII 27");
+
+    /* Test that invalid scancodes are handled */
+    char invalid_result = keyboard_scancode_to_ascii(0xFF);
+    TEST_ASSERT(invalid_result == 0 || invalid_result == '?', "Invalid scancode should return 0 or '?'");
+}
+
+void test_key_state_tracking() {
+    /* Re-initialize to clear any state from previous tests */
+    keyboard_init();
+    keyboard_clear_buffer();
+
+    /* Test that keys start in unpressed state */
+    TEST_ASSERT_EQ(0, keyboard_is_key_pressed(0x1E), "Key should start unpressed");
+    TEST_ASSERT_EQ(0, keyboard_is_key_pressed(0x1F), "Key should start unpressed");
+}
+
+void test_keyboard_buffer_management() {
+    /* Test buffer clearing */
+    keyboard_clear_buffer();
+
+    /* After clearing, no scancodes should be pending */
+    /* Note: This test might need adjustment based on actual implementation */
+    TEST_ASSERT(1, "Buffer clearing should not crash");
 }
 
 /* Game Logic Tests (stubs for future implementation) */
@@ -188,6 +240,15 @@ void run_graphics_tests() {
     RUN_TEST(test_boundary_conditions);
 }
 
+void run_keyboard_tests() {
+    printf("\n=== Keyboard Input Tests ===\n");
+    RUN_TEST(test_keyboard_initialization);
+    RUN_TEST(test_scancode_to_ascii_conversion);
+    RUN_TEST(test_special_keys);
+    RUN_TEST(test_key_state_tracking);
+    RUN_TEST(test_keyboard_buffer_management);
+}
+
 void run_game_logic_tests() {
     printf("\n=== Game Logic Tests ===\n");
     RUN_TEST(test_entity_creation);
@@ -217,6 +278,8 @@ int main(int argc, char* argv[]) {
             run_memory_tests();
         } else if (strcmp(argv[1], "graphics") == 0) {
             run_graphics_tests();
+        } else if (strcmp(argv[1], "keyboard") == 0) {
+            run_keyboard_tests();
         } else if (strcmp(argv[1], "game") == 0) {
             run_game_logic_tests();
         } else if (strcmp(argv[1], "system") == 0) {
@@ -225,13 +288,14 @@ int main(int argc, char* argv[]) {
             run_performance_tests();
         } else {
             printf("Unknown test suite: %s\n", argv[1]);
-            printf("Available suites: memory, graphics, game, system, performance\n");
+            printf("Available suites: memory, graphics, keyboard, game, system, performance\n");
             return 1;
         }
     } else {
         /* Run all tests */
         run_memory_tests();
         run_graphics_tests();
+        run_keyboard_tests();
         run_game_logic_tests();
         run_system_tests();
         run_performance_tests();

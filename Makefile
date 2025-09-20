@@ -16,7 +16,7 @@ LDFLAGS = -nostdlib -static
 LDFLAGS_BOOT = -Ttext 0x7c00 --oformat binary
 
 # C compiler flags for tests
-CFLAGS = -std=c99 -Wall -Wextra -g -I./tests/include
+CFLAGS = -std=c99 -Wall -Wextra -g -I./tests/include -no-pie
 
 # Directories
 BOOT_DIR = boot
@@ -77,8 +77,8 @@ $(DISK_IMAGE): $(BOOTLOADER) $(KERNEL) | $(BUILD_DIR)
 	dd if=$(BOOTLOADER) of=$@ conv=notrunc
 	# TODO: Add kernel to disk image at proper offset
 
-# Test runner
-$(TEST_RUNNER): $(TEST_OBJECTS) | $(BUILD_DIR)
+# Test runner (include keyboard module for testing)
+$(TEST_RUNNER): $(TEST_OBJECTS) $(BUILD_DIR)/engine/input/keyboard.o | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
 # QEMU testing targets
