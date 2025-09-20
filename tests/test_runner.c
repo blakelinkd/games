@@ -55,6 +55,14 @@ extern char keyboard_scancode_to_ascii(int scancode);
 extern int keyboard_is_key_pressed(int key_code);
 extern void keyboard_clear_buffer(void);
 
+/* Game loop functions */
+extern int game_init(void);
+extern void game_update(void);
+extern void game_render(void);
+extern int game_is_running(void);
+extern void game_shutdown(void);
+extern void game_handle_input(void);
+
 /* TODO: Add other assembly function prototypes as we implement them */
 /*
 extern int memory_alloc(size_t size);
@@ -81,6 +89,30 @@ int stub_vga_set_mode(int mode) {
 void stub_vga_plot_pixel(int x, int y, int color) {
     (void)x; (void)y; (void)color;
     /* Mock pixel plotting */
+}
+
+/* VGA graphics stubs for game loop */
+int vga_init(void) {
+    return 1; /* Success */
+}
+
+int vga_set_mode(int mode) {
+    (void)mode;
+    return 1; /* Success */
+}
+
+void vga_plot_pixel(int x, int y, int color) {
+    (void)x; (void)y; (void)color;
+    /* Mock pixel plotting */
+}
+
+void vga_clear_screen(int color) {
+    (void)color;
+    /* Mock screen clearing */
+}
+
+void vga_flip_buffer(void) {
+    /* Mock buffer flipping */
 }
 
 
@@ -176,6 +208,69 @@ void test_keyboard_buffer_management() {
     TEST_ASSERT(1, "Buffer clearing should not crash");
 }
 
+/* Game Loop Tests */
+void test_game_initialization() {
+    int result = game_init();
+    TEST_ASSERT_EQ(1, result, "Game initialization should succeed");
+}
+
+void test_game_state_management() {
+    /* Initialize game */
+    game_init();
+
+    /* Game should start in running state */
+    TEST_ASSERT_EQ(1, game_is_running(), "Game should start in running state");
+
+    /* Shutdown should work */
+    game_shutdown();
+    TEST_ASSERT_EQ(0, game_is_running(), "Game should stop after shutdown");
+}
+
+void test_game_update_cycle() {
+    /* Initialize game */
+    game_init();
+
+    /* Update should not crash */
+    game_update();
+    TEST_ASSERT(1, "Game update should not crash");
+
+    /* Multiple updates should work */
+    for (int i = 0; i < 10; i++) {
+        game_update();
+    }
+    TEST_ASSERT(1, "Multiple game updates should work");
+
+    game_shutdown();
+}
+
+void test_game_render_cycle() {
+    /* Initialize game */
+    game_init();
+
+    /* Render should not crash */
+    game_render();
+    TEST_ASSERT(1, "Game render should not crash");
+
+    /* Multiple renders should work */
+    for (int i = 0; i < 5; i++) {
+        game_render();
+    }
+    TEST_ASSERT(1, "Multiple game renders should work");
+
+    game_shutdown();
+}
+
+void test_game_input_handling() {
+    /* Initialize game */
+    game_init();
+
+    /* Input handling should not crash */
+    game_handle_input();
+    TEST_ASSERT(1, "Game input handling should not crash");
+
+    game_shutdown();
+}
+
 /* Game Logic Tests (stubs for future implementation) */
 void test_entity_creation() {
     /* TODO: Test entity system when implemented */
@@ -249,6 +344,15 @@ void run_keyboard_tests() {
     RUN_TEST(test_keyboard_buffer_management);
 }
 
+void run_game_loop_tests() {
+    printf("\n=== Game Loop Tests ===\n");
+    RUN_TEST(test_game_initialization);
+    RUN_TEST(test_game_state_management);
+    RUN_TEST(test_game_update_cycle);
+    RUN_TEST(test_game_render_cycle);
+    RUN_TEST(test_game_input_handling);
+}
+
 void run_game_logic_tests() {
     printf("\n=== Game Logic Tests ===\n");
     RUN_TEST(test_entity_creation);
@@ -280,6 +384,8 @@ int main(int argc, char* argv[]) {
             run_graphics_tests();
         } else if (strcmp(argv[1], "keyboard") == 0) {
             run_keyboard_tests();
+        } else if (strcmp(argv[1], "gameloop") == 0) {
+            run_game_loop_tests();
         } else if (strcmp(argv[1], "game") == 0) {
             run_game_logic_tests();
         } else if (strcmp(argv[1], "system") == 0) {
@@ -288,7 +394,7 @@ int main(int argc, char* argv[]) {
             run_performance_tests();
         } else {
             printf("Unknown test suite: %s\n", argv[1]);
-            printf("Available suites: memory, graphics, keyboard, game, system, performance\n");
+            printf("Available suites: memory, graphics, keyboard, gameloop, game, system, performance\n");
             return 1;
         }
     } else {
@@ -296,6 +402,7 @@ int main(int argc, char* argv[]) {
         run_memory_tests();
         run_graphics_tests();
         run_keyboard_tests();
+        run_game_loop_tests();
         run_game_logic_tests();
         run_system_tests();
         run_performance_tests();

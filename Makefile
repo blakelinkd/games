@@ -77,8 +77,8 @@ $(DISK_IMAGE): $(BOOTLOADER) $(KERNEL) | $(BUILD_DIR)
 	dd if=$(BOOTLOADER) of=$@ conv=notrunc
 	# TODO: Add kernel to disk image at proper offset
 
-# Test runner (include keyboard module for testing)
-$(TEST_RUNNER): $(TEST_OBJECTS) $(BUILD_DIR)/engine/input/keyboard.o | $(BUILD_DIR)
+# Test runner (include game modules for testing)
+$(TEST_RUNNER): $(TEST_OBJECTS) $(BUILD_DIR)/engine/input/keyboard.o $(BUILD_DIR)/game/world/main.o | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
 # QEMU testing targets
